@@ -89,7 +89,8 @@
   /* ---- 카테고리 탭 (가로 나열) ---- */
   .tabs{
     display:flex; gap:20px;
-    overflow-x:auto; scrollbar-width:none;
+    overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+    overscroll-behavior-x:contain; touch-action:pan-x; -webkit-overflow-scrolling:touch;
     border-bottom:1px solid var(--line);
     margin-bottom:12px;
   }
@@ -104,7 +105,12 @@
   .tab.on{color:var(--ink); border-bottom-color:var(--ink);}
 
   /* ---- 칩 (가격대 / 상태) ---- */
-  .chips{display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin-bottom:10px;}
+  .chips{
+    display:flex; gap:6px;
+    overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+    overscroll-behavior-x:contain; touch-action:pan-x; -webkit-overflow-scrolling:touch;
+    margin-bottom:10px;
+  }
   .chip{
     flex:0 0 auto;
     font-family:inherit; font-size:12px;
