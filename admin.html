@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Berry Shop 관리자</title>
+<style>
+  :root{--pink:#ff4f87; --pink-pale:#fff1f5; --ink:#2b2226; --sub:#8f8388; --line:#f0e6ea; --gray:#f6f1f3; --ok:#1c9a55; --err:#d93a56;}
+  *{box-sizing:border-box;}
+  body{margin:0; background:#fffdfd; color:var(--ink); font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; font-size:14px; padding:16px;}
+  .wrap{max-width:960px; margin:0 auto;}
+  [hidden]{display:none !important;}
+  h1{font-size:20px; margin:0;}
+  h1 span{color:var(--pink);}
+  h2{font-size:15px; margin:0 0 10px;}
+  .top{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;}
+  .muted{color:var(--sub); font-size:12px;}
+  input,select,button,textarea{font-family:inherit; font-size:14px;}
+  input[type=text],input[type=email],input[type=password],select{
+    height:40px; padding:0 12px; border:1px solid #e6dce0; border-radius:10px; background:#fff; color:var(--ink); min-width:0;
+  }
+  input:focus,select:focus{outline:2px solid rgba(255,79,135,.35);}
+  .btn{height:40px; padding:0 14px; border:none; border-radius:10px; background:var(--gray); color:var(--ink); cursor:pointer; white-space:nowrap;}
+  .btn.primary{background:var(--pink); color:#fff;}
+  .btn.danger{background:#fff; color:var(--err); box-shadow:inset 0 0 0 1px #f3c4cc;}
+  .btn.small{height:32px; padding:0 10px; font-size:12px; border-radius:8px;}
+  .btn:disabled{opacity:.5; cursor:default;}
+  .card{background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px;}
+  .login{max-width:360px; margin:12vh auto 0;}
+  .login form{display:flex; flex-direction:column; gap:10px; margin-top:14px;}
+  .err{color:var(--err); font-size:13px; min-height:18px;}
+
+  .tabs{display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap;}
+  .tab{height:36px; padding:0 14px; border:1px solid #e6dce0; background:#fff; border-radius:999px; cursor:pointer;}
+  .tab.on{background:var(--ink); color:#fff; border-color:var(--ink);}
+
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;}
+  .toolbar input[type=text]{flex:1; min-width:140px;}
+  .bulkbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:10px 12px; background:var(--pink-pale); border-radius:12px; margin-bottom:10px;}
+
+  .row{display:flex; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line);}
+  .row:last-child{border-bottom:none;}
+  .row .thumb{width:56px; height:56px; border-radius:10px; background:var(--gray); object-fit:cover; flex:0 0 56px;}
+  .row .info{flex:1; min-width:0;}
+  .row .nm{font-weight:600; line-height:1.3; word-break:keep-all;}
+  .row .sub{font-size:12px; color:var(--sub); margin-top:2px;}
+  .row .ctl{display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;}
+  .row .ctl input[type=text]{width:84px; height:34px;}
+  .row .ctl select{height:34px; width:104px; padding:0 6px;}
+  .row input[type=checkbox]{width:20px; height:20px; flex:0 0 20px;}
+  .setmark{display:inline-block; font-size:10px; color:#7a4fd0; background:#efe6ff; border-radius:999px; padding:1px 7px; margin-left:4px; vertical-align:middle;}
+  .won{font-size:11px; color:var(--sub); min-width:64px; text-align:right;}
+  @media (max-width:640px){
+    .row{flex-wrap:wrap;}
+    .row .info{flex:1 1 120px;}
+    .row .ctl{flex:1 0 100%; justify-content:flex-start;}
+  }
+
+  .field{display:flex; flex-direction:column; gap:5px; margin-bottom:12px;}
+  .field label{font-size:12px; color:var(--sub);}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  @media (max-width:520px){ .grid2{grid-template-columns:1fr;} }
+  .imgs{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;}
+  .imgs .im{position:relative; width:72px; height:72px; border-radius:10px; overflow:hidden; background:var(--gray);}
+  .imgs .im img{width:100%; height:100%; object-fit:cover;}
+  .imgs .im button{position:absolute; top:2px; right:2px; width:22px; height:22px; border-radius:50%; border:none; background:rgba(0,0,0,.6); color:#fff; cursor:pointer; line-height:1;}
+
+  .overlay{position:fixed; inset:0; background:rgba(43,34,38,.55); display:flex; align-items:flex-start; justify-content:center; padding:20px; overflow-y:auto; z-index:20;}
+  .modal{width:100%; max-width:480px; background:#fff; border-radius:16px; padding:18px; margin:auto;}
+  .modal .btns{display:flex; gap:8px; justify-content:space-between; margin-top:6px; flex-wrap:wrap;}
+  .toast{position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:999px; font-size:13px; z-index:50; max-width:90vw;}
+  .toast.err{background:var(--err);}
+  .progress{font-size:13px; color:var(--sub); white-space:pre-line; margin-top:10px;}
+  code{background:var(--gray); padding:1px 5px; border-radius:5px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 설정 전 안내 -->
+  <div class="card" id="setupMsg" hidden>
+    <h2>아직 Supabase가 연결되지 않았어요</h2>
+    <p class="muted"><code>supabase-config.js</code> 파일에 Supabase 프로젝트 주소(url)와 공개용 키(anonKey)를 넣어주세요. 자세한 방법은 SETUP.md를 봐주세요.</p>
+  </div>
+
+  <!-- 로그인 -->
+  <div class="card login" id="loginView" hidden>
+    <h1>Berry<span>Shop</span> 관리자</h1>
+    <form id="loginForm">
+      <input type="email" id="loginEmail" placeholder="이메일" autocomplete="username" required>
+      <input type="password" id="loginPw" placeholder="비밀번호" autocomplete="current-password" required>
+      <button class="btn primary" type="submit" id="loginBtn">로그인</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+  </div>
+
+  <!-- 관리 화면 -->
+  <div id="appView" hidden>
+    <div class="top">
+      <h1>Berry<span>Shop</span> 관리자</h1>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span class="muted" id="whoami"></span>
+        <button class="btn small" id="logoutBtn" type="button">로그아웃</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab on" data-tab="list" type="button">상품 목록</button>
+      <button class="tab" data-tab="bulk" type="button">사진으로 한번에 등록</button>
+      <button class="tab" data-tab="data" type="button">가져오기 · 백업</button>
+    </div>
+
+    <!-- 상품 목록 -->
+    <section id="tab-list">
+      <div class="toolbar">
+        <input type="text" id="q" placeholder="이름 검색">
+        <select id="fStatus">
+          <option value="">전체 상태</option>
+          <option value="판매중">판매중</option>
+          <option value="판매 미정">판매 미정</option>
+          <option value="판매완료">판매완료</option>
+        </select>
+        <select id="fPrice">
+          <option value="">가격 전체</option>
+          <option value="none">가격문의만</option>
+        </select>
+        <button class="btn primary" id="newBtn" type="button">＋ 새 상품</button>
+      </div>
+      <div class="bulkbar" id="bulkbar" hidden>
+        <b id="selCount">0개 선택</b>
+        <button class="btn small" data-bulk="판매중" type="button">판매중으로</button>
+        <button class="btn small" data-bulk="판매 미정" type="button">판매 미정으로</button>
+        <button class="btn small" data-bulk="판매완료" type="button">판매완료로</button>
+        <button class="btn small danger" id="bulkDelete" type="button">삭제</button>
+        <button class="btn small" id="selClear" type="button">선택 해제</button>
+      </div>
+      <div class="card" style="padding:4px 16px;">
+        <div class="muted" id="listInfo" style="padding:10px 0 4px;"></div>
+        <div id="list"></div>
+        <div style="text-align:center; padding:10px 0;"><button class="btn small" id="moreBtn" type="button" hidden>더 보기</button></div>
+      </div>
+    </section>
+
+    <!-- 사진으로 한번에 등록 -->
+    <section id="tab-bulk" hidden>
+      <div class="card">
+        <h2>사진으로 한번에 등록</h2>
+        <p class="muted">사진 파일 이름이 그대로 아이템 이름이 돼요. (예: <code>달콤한 장미 비지.png</code> → 아이템 이름 “달콤한 장미 비지”) 올린 뒤 상품 목록에서 가격만 채우면 돼요. 같은 이름이 이미 있으면 건너뛰어요.</p>
+        <div class="grid2">
+          <div class="field"><label>카테고리 (선택한 사진 전체에 적용)</label><input type="text" id="bulkCat" list="catList" placeholder="예: 모자"></div>
+          <div class="field"><label>상태</label>
+            <select id="bulkStatus"><option>판매중</option><option>판매 미정</option><option>판매완료</option></select>
+          </div>
+        </div>
+        <div class="field"><label>사진 선택 (여러 장 가능)</label><input type="file" id="bulkFiles" accept="image/*" multiple></div>
+        <button class="btn primary" id="bulkGo" type="button">등록하기</button>
+        <div class="progress" id="bulkProgress"></div>
+      </div>
+    </section>
+
+    <!-- 가져오기 · 백업 -->
+    <section id="tab-data" hidden>
+      <div class="card">
+        <h2>items.json 가져오기</h2>
+        <p class="muted">기존 <code>items.json</code>을 한 번에 올려요. 같은 이름의 상품은 덮어쓰고, 없는 상품은 새로 추가해요. 사진 이름(<code>img_0001.png</code>)은 그대로 유지돼요.</p>
+        <div class="field"><input type="file" id="importFile" accept=".json,application/json"></div>
+        <button class="btn primary" id="importGo" type="button">가져오기</button>
+        <div class="progress" id="importProgress"></div>
+      </div>
+      <div class="card">
+        <h2>백업 내려받기</h2>
+        <p class="muted">지금 DB의 모든 상품을 <code>items.json</code> 파일로 내려받아요. 가끔 받아두면 안심이에요. 이 파일은 Supabase가 멈췄을 때 사이트가 대신 쓰는 예비 파일로도 쓸 수 있어요.</p>
+        <button class="btn" id="exportGo" type="button">items.json 내려받기</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<datalist id="catList"></datalist>
+
+<!-- 상품 등록/수정 창 -->
+<div class="overlay" id="editOv" hidden>
+  <div class="modal">
+    <h2 id="editTitle">상품 수정</h2>
+    <div class="field"><label>아이템 이름</label><input type="text" id="eName"></div>
+    <div class="grid2">
+      <div class="field"><label>카테고리</label><input type="text" id="eCat" list="catList"></div>
+      <div class="field"><label>가격 (1.0 = 10,000원 / 비우면 가격문의)</label><input type="text" id="ePrice" inputmode="decimal" placeholder="예: 0.5"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>상태</label>
+        <select id="eStatus"><option>판매중</option><option>판매 미정</option><option>판매완료</option></select>
+      </div>
+      <div class="field"><label>&nbsp;</label>
+        <label style="display:flex; align-items:center; gap:6px; height:40px; font-size:14px; color:var(--ink);"><input type="checkbox" id="eSet"> 세트판매 표시</label>
+      </div>
+    </div>
+    <div class="field">
+      <label>사진 (첫 번째 사진이 목록에 보여요)</label>
+      <div class="imgs" id="eImgs"></div>
+      <input type="file" id="ePhotos" accept="image/*" multiple>
+    </div>
+    <div class="err" id="editErr"></div>
+    <div class="btns">
+      <button class="btn danger" id="eDelete" type="button">삭제</button>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" id="eCancel" type="button">닫기</button>
+        <button class="btn primary" id="eSave" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MAIN = ['판매중', '판매 미정', '판매완료'];
+  const BUCKET = 'item-images';
+  const WON_PER_UNIT = 10000;
+  const PAGE = 1000;       // Supabase가 한 번에 주는 최대 개수
+  const SHOW_STEP = 60;    // 화면에 한 번에 보여주는 상품 수
+
+  const cfg = window.BERRY_SUPABASE || {};
+  const configured = cfg.url && cfg.anonKey && !/여기에/.test(cfg.url + cfg.anonKey);
+  if (!configured || !window.supabase || !window.supabase.createClient) {
+    $('#setupMsg').hidden = false;
+    return;
+  }
+  const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+
+  let items = [];
+  let selected = new Set();
+  let shown = SHOW_STEP;
+  let editingId = null; // null = 새 상품
+  let editImages = [];
+  let editRemoved = [];
+
+  // ---------- 공통 도구 ----------
+  let toastTimer;
+  function toast(msg, isErr) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.className = 'toast' + (isErr ? ' err' : '');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, isErr ? 4500 : 1800);
+  }
+  const errText = (e) => (e && (e.message || e.error_description)) || String(e);
+
+  function mainOf(st) { return MAIN.find((m) => (st || []).includes(m)) || '판매중'; }
+  function isSet(st) { return (st || []).includes('세트판매'); }
+  function buildStatuses(main, set) { return set ? ['세트판매', main] : [main]; }
+
+  function priceNum(price) {
+    const m = String(price || '').replace(/,/g, '').match(/\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
+  }
+  function wonText(price) {
+    const n = priceNum(price);
+    return n === null ? '가격문의' : Math.round(n * WON_PER_UNIT).toLocaleString('ko-KR') + '원';
+  }
+  function imgUrl(src) { return src || ''; } // 'img_0001.png'는 같은 폴더(사이트)에서, https는 그대로 불러와요
+  function minSort() { return items.length ? Math.min(...items.map((i) => i.sort_order)) : 0; }
+
+  // ---------- 사진: 줄여서 올리기 ----------
+  async function shrink(file, maxSide) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+      const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/webp', 0.9));
+      if (blob && blob.size > 0) return blob;
+    } catch (e) { /* 줄이기 실패하면 원본 그대로 올려요 */ }
+    return file;
+  }
+  async function uploadImage(file) {
+    const blob = await shrink(file, 900);
+    const type = blob.type || file.type || 'image/png';
+    const ext = type.includes('webp') ? 'webp' : type.includes('jpeg') ? 'jpg' : type.includes('png') ? 'png' : 'img';
+    const path = Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+    const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: type, cacheControl: '31536000' });
+    if (error) throw error;
+    return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+  }
+  function storagePathOf(url) {
+    const m = String(url).match(new RegExp('/' + BUCKET + '/([^?#]+)'));
+    return m ? decodeURIComponent(m[1]) : null;
+  }
+  async function removeFromStorage(urls) {
+    const paths = urls.map(storagePathOf).filter(Boolean);
+    if (paths.length) { try { await sb.storage.from(BUCKET).remove(paths); } catch (e) { /* 지우기 실패는 무시 */ } }
+  }
+
+  // ---------- 불러오기 ----------
+  async function fetchAll() {
+    const rows = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await sb.from('items').select('*')
+        .order('sort_order', { ascending: true }).order('created_at', { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < PAGE) break;
+    }
+    items = rows;
+    selected = new Set([...selected].filter((id) => items.some((i) => i.id === id)));
+    refreshCats();
+    render();
+  }
+
+  function refreshCats() {
+    const cats = [...new Set(items.map((i) => i.category).filter(Boolean))].sort();
+    $('#catList').innerHTML = cats.map((c) => '<option value="' + esc(c) + '">').join('');
+  }
+
+  // ---------- 목록 ----------
+  function filtered() {
+    const q = $('#q').value.trim().toLowerCase();
+    const st = $('#fStatus').value;
+    const pf = $('#fPrice').value;
+    return items.filter((i) => {
+      if (q && !i.name.toLowerCase().includes(q)) return false;
+      if (st && !(i.statuses || []).includes(st)) return false;
+      if (pf === 'none' && priceNum(i.price) !== null) return false;
+      return true;
+    });
+  }
+
+  function rowHtml(i) {
+    const m = mainOf(i.statuses);
+    const opts = MAIN.map((s) => '<option' + (s === m ? ' selected' : '') + '>' + s + '</option>').join('');
+    const thumb = i.images && i.images[0]
+      ? '<img class="thumb" loading="lazy" alt="" src="' + esc(imgUrl(i.images[0])) + '">'
+      : '<div class="thumb"></div>';
+    return '<div class="row" data-id="' + esc(i.id) + '">'
+      + '<input type="checkbox" class="sel" ' + (selected.has(i.id) ? 'checked' : '') + ' aria-label="선택">'
+      + thumb
+      + '<div class="info"><div class="nm">' + esc(i.name) + (isSet(i.statuses) ? '<span class="setmark">세트</span>' : '') + '</div>'
+      + '<div class="sub">' + esc(i.category || '카테고리 없음') + '</div></div>'
+      + '<div class="ctl">'
+      + '<input type="text" class="f-price" inputmode="decimal" placeholder="가격" value="' + esc(i.price) + '">'
+      + '<span class="won">' + esc(wonText(i.price)) + '</span>'
+      + '<select class="f-status">' + opts + '</select>'
+      + '<button class="btn small btn-edit" type="button">수정</button>'
+      + '</div></div>';
+  }
+
+  function render() {
+    const list = filtered();
+    $('#listInfo').textContent = '전체 ' + items.length + '개 · 조건에 맞는 상품 ' + list.length + '개';
+    $('#list').innerHTML = list.slice(0, shown).map(rowHtml).join('') || '<div class="muted" style="padding:20px 0;">상품이 없어요</div>';
+    $('#moreBtn').hidden = list.length <= shown;
+    $('#bulkbar').hidden = selected.size === 0;
+    $('#selCount').textContent = selected.size + '개 선택';
+  }
+
+  function itemById(id) { return items.find((i) => i.id === id); }
+
+  async function patchItem(id, patch, okMsg) {
+    const { error } = await sb.from('items').update(patch).eq('id', id);
+    if (error) { toast('저장 실패: ' + errText(error), true); return false; }
+    Object.assign(itemById(id), patch);
+    if (okMsg) toast(okMsg);
+    return true;
+  }
+
+  // 목록 안의 입력/클릭 처리
+  $('#list').addEventListener('change', async (e) => {
+    const row = e.target.closest('.row'); if (!row) return;
+    const it = itemById(row.dataset.id); if (!it) return;
+    if (e.target.classList.contains('sel')) {
+      e.target.checked ? selected.add(it.id) : selected.delete(it.id);
+      $('#bulkbar').hidden = selected.size === 0;
+      $('#selCount').textContent = selected.size + '개 선택';
+    } else if (e.target.classList.contains('f-price')) {
+      const v = e.target.value.trim();
+      if (v !== '' && priceNum(v) === null) { toast('가격은 숫자로 적어주세요 (예: 0.5)', true); e.target.value = it.price; return; }
+      if (await patchItem(it.id, { price: v }, '가격 저장됨')) row.querySelector('.won').textContent = wonText(v);
+    } else if (e.target.classList.contains('f-status')) {
+      if (await patchItem(it.id, { statuses: buildStatuses(e.target.value, isSet(it.statuses)) }, '상태 저장됨')) render();
+    }
+  });
+  $('#list').addEventListener('click', (e) => {
+    if (e.target.classList.contains('btn-edit')) openEdit(e.target.closest('.row').dataset.id);
+  });
+  ['#q', '#fStatus', '#fPrice'].forEach((s) => $(s).addEventListener('input', () => { shown = SHOW_STEP; render(); }));
+  $('#moreBtn').addEventListener('click', () => { shown += SHOW_STEP; render(); });
+
+  // 여러 개 선택 → 상태 한 번에 바꾸기 / 삭제
+  $('#bulkbar').addEventListener('click', async (e) => {
+    const main = e.target.dataset && e.target.dataset.bulk;
+    if (main) {
+      const ids = [...selected];
+      const groups = {};
+      ids.forEach((id) => { const it = itemById(id); const key = JSON.stringify(buildStatuses(main, isSet(it.statuses))); (groups[key] = groups[key] || []).push(id); });
+      for (const key of Object.keys(groups)) {
+        const statuses = JSON.parse(key);
+        const { error } = await sb.from('items').update({ statuses }).in('id', groups[key]);
+        if (error) { toast('저장 실패: ' + errText(error), true); return; }
+        groups[key].forEach((id) => { itemById(id).statuses = statuses; });
+      }
+      toast(ids.length + '개를 ' + main + '(으)로 바꿨어요');
+      selected.clear(); render();
+    }
+  });
+  $('#selClear').addEventListener('click', () => { selected.clear(); render(); });
+  $('#bulkDelete').addEventListener('click', async () => {
+    const ids = [...selected];
+    if (!ids.length || !confirm(ids.length + '개 상품을 정말 삭제할까요? 되돌릴 수 없어요.')) return;
+    const urls = ids.flatMap((id) => itemById(id).images || []);
+    const { error } = await sb.from('items').delete().in('id', ids);
+    if (error) { toast('삭제 실패: ' + errText(error), true); return; }
+    await removeFromStorage(urls);
+    items = items.filter((i) => !selected.has(i.id));
+    selected.clear(); refreshCats(); render(); toast('삭제했어요');
+  });
+
+  // ---------- 상품 등록/수정 창 ----------
+  function drawEditImages() {
+    $('#eImgs').innerHTML = editImages.map((u, k) =>
+      '<div class="im"><img alt="" src="' + esc(imgUrl(u)) + '"><button type="button" data-rm="' + k + '" aria-label="사진 빼기">×</button></div>').join('');
+  }
+  function openEdit(id) {
+    editingId = id; editRemoved = []; $('#editErr').textContent = '';
+    const it = id ? itemById(id) : null;
+    $('#editTitle').textContent = it ? '상품 수정' : '새 상품 등록';
+    $('#eName').value = it ? it.name : '';
+    $('#eCat').value = it ? it.category : '';
+    $('#ePrice').value = it ? it.price : '';
+    $('#eStatus').value = it ? mainOf(it.statuses) : '판매중';
+    $('#eSet').checked = it ? isSet(it.statuses) : false;
+    $('#ePhotos').value = '';
+    editImages = it ? [...(it.images || [])] : [];
+    $('#eDelete').hidden = !it;
+    drawEditImages();
+    $('#editOv').hidden = false;
+  }
+  function closeEdit() { $('#editOv').hidden = true; }
+  $('#newBtn').addEventListener('click', () => openEdit(null));
+  $('#eCancel').addEventListener('click', closeEdit);
+  $('#eImgs').addEventListener('click', (e) => {
+    const k = e.target.dataset && e.target.dataset.rm;
+    if (k === undefined) return;
+    editRemoved.push(editImages[Number(k)]);
+    editImages.splice(Number(k), 1);
+    drawEditImages();
+  });
+
+  $('#eSave').addEventListener('click', async () => {
+    const name = $('#eName').value.trim();
+    const price = $('#ePrice').value.trim();
+    const err = (m) => { $('#editErr').textContent = m; };
+    if (!name) return err('아이템 이름을 입력해주세요');
+    if (price !== '' && priceNum(price) === null) return err('가격은 숫자로 적어주세요 (예: 0.5)');
+    if (items.some((i) => i.name === name && i.id !== editingId)) return err('같은 이름의 상품이 이미 있어요');
+    const btn = $('#eSave'); btn.disabled = true; btn.textContent = '저장 중...';
+    try {
+      const files = [...$('#ePhotos').files];
+      const added = [];
+      for (const f of files) added.push(await uploadImage(f));
+      const row = {
+        name, category: $('#eCat').value.trim(), price,
+        statuses: buildStatuses($('#eStatus').value, $('#eSet').checked),
+        images: [...editImages, ...added]
+      };
+      if (editingId) {
+        const { error } = await sb.from('items').update(row).eq('id', editingId);
+        if (error) throw error;
+        Object.assign(itemById(editingId), row);
+        await removeFromStorage(editRemoved);
+      } else {
+        row.sort_order = minSort() - 10; // 새 상품은 맨 앞에
+        const { data, error } = await sb.from('items').insert(row).select();
+        if (error) throw error;
+        items.unshift(data[0]);
+      }
+      refreshCats(); render(); closeEdit(); toast('저장했어요');
+    } catch (e) {
+      err(String(errText(e)).includes('duplicate') ? '같은 이름의 상품이 이미 있어요' : '저장 실패: ' + errText(e));
+    } finally { btn.disabled = false; btn.textContent = '저장'; }
+  });
+
+  $('#eDelete').addEventListener('click', async () => {
+    const it = itemById(editingId);
+    if (!it || !confirm('“' + it.name + '” 상품을 삭제할까요? 되돌릴 수 없어요.')) return;
+    const { error } = await sb.from('items').delete().eq('id', it.id);
+    if (error) { $('#editErr').textContent = '삭제 실패: ' + errText(error); return; }
+    await removeFromStorage(it.images || []);
+    items = items.filter((i) => i.id !== it.id); selected.delete(it.id);
+    refreshCats(); render(); closeEdit(); toast('삭제했어요');
+  });
+
+  // ---------- 사진으로 한번에 등록 ----------
+  $('#bulkGo').addEventListener('click', async () => {
+    const files = [...$('#bulkFiles').files];
+    const out = $('#bulkProgress');
+    if (!files.length) { out.textContent = '사진을 먼저 선택해주세요'; return; }
+    const cat = $('#bulkCat').value.trim(), main = $('#bulkStatus').value;
+    const btn = $('#bulkGo'); btn.disabled = true;
+    const base = minSort(), n = files.length;
+    let ok = 0; const skipped = [], failed = [];
+    for (let k = 0; k < n; k++) {
+      const f = files[k];
+      const name = f.name.replace(/\.[^.]+$/, '').trim();
+      out.textContent = (k + 1) + ' / ' + n + ' 올리는 중... ' + name;
+      if (!name || items.some((i) => i.name === name)) { skipped.push(name || f.name); continue; }
+      try {
+        const url = await uploadImage(f);
+        const { data, error } = await sb.from('items').insert({
+          name, category: cat, price: '', statuses: buildStatuses(main, false), images: [url], sort_order: base - 10 * (n - k)
+        }).select();
+        if (error) throw error;
+        items.push(data[0]); ok++;
+      } catch (e) { failed.push(name + ' (' + errText(e) + ')'); }
+    }
+    items.sort((a, b) => a.sort_order - b.sort_order);
+    refreshCats(); render();
+    out.textContent = '완료: ' + ok + '개 등록'
+      + (skipped.length ? '\n건너뜀(이미 있는 이름): ' + skipped.join(', ') : '')
+      + (failed.length ? '\n실패: ' + failed.join(', ') : '')
+      + (ok ? '\n→ “상품 목록”에서 가격을 채워주세요.' : '');
+    $('#bulkFiles').value = ''; btn.disabled = false;
+  });
+
+  // ---------- 가져오기 · 백업 ----------
+  $('#importGo').addEventListener('click', async () => {
+    const out = $('#importProgress');
+    const f = $('#importFile').files[0];
+    if (!f) { out.textContent = 'items.json 파일을 선택해주세요'; return; }
+    let arr;
+    try { arr = JSON.parse(await f.text()); } catch (e) { out.textContent = '파일을 읽지 못했어요. items.json이 맞는지 확인해주세요'; return; }
+    if (!Array.isArray(arr) || !arr.length || !arr.every((x) => x && typeof x.name === 'string' && x.name.trim())) {
+      out.textContent = '형식이 달라요. 아이템 이름(name)이 있는 목록이어야 해요'; return;
+    }
+    if (!confirm(arr.length + '개 상품을 가져올까요? 같은 이름의 상품은 덮어써요.')) return;
+    const seen = new Set();
+    const rows = [];
+    arr.forEach((x, k) => {
+      const name = x.name.trim();
+      if (seen.has(name)) return; seen.add(name);
+      rows.push({
+        name, category: x.category || '', price: x.price == null ? '' : String(x.price),
+        statuses: Array.isArray(x.statuses) && x.statuses.length ? x.statuses : ['판매중'],
+        images: Array.isArray(x.images) ? x.images : [], sort_order: (k + 1) * 10
+      });
+    });
+    const btn = $('#importGo'); btn.disabled = true;
+    try {
+      for (let s = 0; s < rows.length; s += 200) {
+        out.textContent = Math.min(s + 200, rows.length) + ' / ' + rows.length + ' 가져오는 중...';
+        const { error } = await sb.from('items').upsert(rows.slice(s, s + 200), { onConflict: 'name' });
+        if (error) throw error;
+      }
+      out.textContent = '완료: ' + rows.length + '개를 가져왔어요';
+      await fetchAll();
+    } catch (e) { out.textContent = '실패: ' + errText(e); }
+    btn.disabled = false;
+  });
+
+  $('#exportGo').addEventListener('click', () => {
+    const data = items.map((i) => ({ name: i.name, category: i.category, statuses: i.statuses, price: i.price, images: i.images }));
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'items.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  // ---------- 탭 ----------
+  document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
+    ['list', 'bulk', 'data'].forEach((t) => { $('#tab-' + t).hidden = (t !== b.dataset.tab); });
+  }));
+
+  // ---------- 로그인 ----------
+  async function enter(session) {
+    // 관리자 명단에 있는 계정인지 확인
+    const { data, error } = await sb.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle();
+    if (error || !data) {
+      await sb.auth.signOut();
+      showLogin('이 계정은 관리자 권한이 없어요. (SETUP.md의 3단계를 확인해주세요)');
+      return;
+    }
+    $('#loginView').hidden = true; $('#appView').hidden = false;
+    $('#whoami').textContent = session.user.email || '';
+    try { await fetchAll(); } catch (e) { toast('상품을 불러오지 못했어요: ' + errText(e), true); }
+  }
+  function showLogin(msg) {
+    $('#appView').hidden = true; $('#loginView').hidden = false;
+    $('#loginErr').textContent = msg || '';
+  }
+  $('#loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('#loginBtn'); btn.disabled = true; $('#loginErr').textContent = '';
+    const { data, error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPw').value });
+    btn.disabled = false;
+    if (error || !data || !data.session) { $('#loginErr').textContent = '이메일 또는 비밀번호가 맞지 않아요'; return; }
+    $('#loginPw').value = '';
+    await enter(data.session);
+  });
+  $('#logoutBtn').addEventListener('click', async () => {
+    await sb.auth.signOut(); items = []; selected.clear(); showLogin('');
+  });
+
+  (async function init() {
+    const { data } = await sb.auth.getSession();
+    if (data && data.session) await enter(data.session); else showLogin('');
+  })();
+})();
+</script>
+</body>
+</html>
