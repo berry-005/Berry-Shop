@@ -155,7 +155,7 @@
     <section id="tab-bulk" hidden>
       <div class="card">
         <h2>게임 스크린샷으로 자동 등록</h2>
-        <p class="muted">아이템 상자 상세 화면(오른쪽에 큰 원과 이름이 보이는 화면)을 캡처해서 올리면, 이름을 읽고 아이템 부분만 잘라줘요. 읽은 이름은 틀릴 수 있어서 <b>등록 전에 꼭 확인</b>해 주세요. 이름 끝의 “상자”는 자동으로 빼요. 처음 한 번은 글자 인식 도구(약 10MB)를 받느라 조금 걸려요.</p>
+        <p class="muted">아이템 상자 상세 화면(오른쪽에 큰 원과 이름이 보이는 화면)을 캡처해서 올리면, 이름을 읽고 아이템 부분만 잘라줘요. 읽은 이름은 틀릴 수 있어서 <b>등록 전에 꼭 확인</b>해 주세요. 이름 끝의 “상자”는 자동으로 빼고, 설명에 “성별은 자유 선택”이 있으면 이름 뒤에 “성별 선택”을 붙여요. 처음 한 번은 글자 인식 도구(약 10MB)를 받느라 조금 걸려요.</p>
         <div class="grid2">
           <div class="field"><label>상태 (올린 사진 전체에 적용)</label>
             <select id="shotStatus"><option>판매중</option><option>판매 미정</option><option>판매완료</option></select>
@@ -557,11 +557,33 @@
   });
 
   // ---------- 게임 스크린샷 자동 등록 ----------
-  // 1168x672 스크린샷 기준 위치(비율). 오른쪽 위 제목 글자 칸 + 아이템이 나오는 큰 원
-  const SHOT = {
-    title: { x: 792 / 1168, y: 64 / 672, w: 262 / 1168, h: 32 / 672 },
-    cx: 916 / 1168, cy: 236 / 672, r: 125 / 672
+  // 화면 종류별 위치(게임 화면 크기 대비 비율). 오른쪽 위 제목 칸 / 아래 설명 칸 / 아이템이 나오는 큰 원
+  const PROFILES = {
+    pc: { ratio: 1168 / 672, thr: 200, // BlueStacks(PC)
+      title: { x: 792 / 1168, y: 64 / 672, w: 262 / 1168, h: 32 / 672 },
+      desc: { x: 775 / 1168, y: 404 / 672, w: 290 / 1168, h: 76 / 672 },
+      cx: 916 / 1168, cy: 236 / 672, r: 125 / 672 },
+    phone: { ratio: 2316 / 1170, thr: 232, // 폰 (좌우 검은 띠 제외한 게임 화면)
+      title: { x: 1612 / 2316, y: 52 / 1170, w: 390 / 2316, h: 60 / 1170 },
+      desc: { x: 1532 / 2316, y: 690 / 1170, w: 530 / 2316, h: 130 / 1170 },
+      cx: 1792 / 2316, cy: 378 / 1170, r: 232 / 1170 }
   };
+  // 사진 좌우의 검은 띠를 빼고 게임 화면 영역과 종류(PC/폰)를 알아내요
+  function frameOf(bmp) {
+    const W = bmp.width, H = bmp.height, sc = Math.min(1, 400 / W);
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(W * sc)); cv.height = Math.max(1, Math.round(H * sc));
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const px = g.getImageData(0, 0, cv.width, cv.height).data;
+    const colMax = (x) => { let m = 0; for (let y = 0; y < cv.height; y++) { const i = (y * cv.width + x) * 4; m = Math.max(m, px[i], px[i + 1], px[i + 2]); } return m; };
+    let a = 0, b = cv.width - 1;
+    while (a < b && colMax(a) < 14) a++;
+    while (b > a && colMax(b) < 14) b--;
+    let x = Math.round(a / sc), w = Math.min(W - x, Math.round((b + 1) / sc) - x);
+    if (w < W * 0.5) { x = 0; w = W; }
+    const ratio = w / H;
+    const key = ratio > 1.86 ? 'phone' : 'pc';
+    return { x, y: 0, w, h: H, p: PROFILES[key], key, warn: Math.abs(ratio - PROFILES[key].ratio) > 0.12 };
+  }
   const CAT_BY_KW = {
     '코스튬': '코스튬', '머리카락': '머리 (헤어)', '모자': '모자', '비지': '비지 (배경)', '핸드헬드': '핸드헬드',
     '눈': '눈', '입 장식': '입', '날개': '등 장식', '데코': '데코', '페이스웨어': '얼굴장식', '꼬리': '꼬리',
@@ -594,7 +616,7 @@
     return toks.join(' ').trim();
   }
   function catOfName(name) {
-    const t = name.replace(/\s+[FM]$/, '').replace(/\s*\(\d\)$/, '').replace(/\d+$/, '');
+    const t = name.replace(/\s*성별 선택$/, '').replace(/\s+[FM]$/, '').replace(/\s*\(\d\)$/, '').replace(/\d+$/, '');
     for (const k of Object.keys(CAT_BY_KW).sort((a, b) => b.length - a.length)) if (t.endsWith(k)) return CAT_BY_KW[k];
     return '';
   }
@@ -616,26 +638,47 @@
   const toBlob = (cv, type) => new Promise((r) => cv.toBlob(r, type || 'image/png'));
 
   async function readTitle(bmp) {
-    const W = bmp.width, H = bmp.height, t = SHOT.title, sc = 3;
-    const sw = Math.round(t.w * W), sh = Math.round(t.h * H);
+    const F = frameOf(bmp), t = F.p.title, sc = 3;
+    const sw = Math.round(t.w * F.w), sh = Math.round(t.h * F.h);
     const cv = document.createElement('canvas'); cv.width = sw * sc; cv.height = sh * sc;
     const g = cv.getContext('2d', { willReadFrequently: true });
     g.imageSmoothingEnabled = true;
-    g.drawImage(bmp, t.x * W, t.y * H, sw, sh, 0, 0, cv.width, cv.height);
+    g.drawImage(bmp, F.x + t.x * F.w, F.y + t.y * F.h, sw, sh, 0, 0, cv.width, cv.height);
     const d = g.getImageData(0, 0, cv.width, cv.height), px = d.data;
     for (let i = 0; i < px.length; i += 4) {
-      const v = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) > 200 ? 0 : 255; // 밝은 글자 → 검정, 배경 → 흰색
+      const v = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) > F.p.thr ? 0 : 255; // 밝은 글자 → 검정, 배경 → 흰색
       px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
     }
     g.putImageData(d, 0, 0);
     const w = await getOcr();
     const r = await w.recognize(await toBlob(cv));
-    return { text: r.data.text, conf: Math.round(r.data.confidence || 0) };
+    // 잡글자가 따로 한 줄로 읽힐 때가 있어서, 가장 긴 줄만 이름으로 써요
+    const lines = r.data.text.split('\n').map((x) => x.trim()).filter(Boolean).sort((x, y) => y.length - x.length);
+    return { text: lines[0] || '', conf: Math.round(r.data.confidence || 0) };
+  }
+
+  // 아래쪽 설명 글자("…성별은 자유 선택")를 읽어서 성별을 고르는 상품인지 확인
+  async function readGender(bmp) {
+    const F = frameOf(bmp), t = F.p.desc, sc = 3;
+    const sx = F.x + t.x * F.w, sy = F.y + t.y * F.h, sw = Math.round(t.w * F.w), sh = Math.round(t.h * F.h);
+    const cv = document.createElement('canvas'); cv.width = sw * sc; cv.height = sh * sc;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = true;
+    g.drawImage(bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    const d = g.getImageData(0, 0, cv.width, cv.height), px = d.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const v = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) < 175 ? 0 : 255; // 어두운 글자 → 검정
+      px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+    const w = await getOcr();
+    const r = await w.recognize(await toBlob(cv));
+    return /성별|자유\s*선택/.test(r.data.text.replace(/\s+/g, ' '));
   }
 
   async function cropItem(bmp, tight) {
-    const W = bmp.width, H = bmp.height;
-    const r = SHOT.r * H, cx = SHOT.cx * W, cy = SHOT.cy * H, size = Math.max(40, Math.round(r * 2));
+    const F = frameOf(bmp), P = F.p;
+    const r = P.r * F.h, cx = F.x + P.cx * F.w, cy = F.y + P.cy * F.h, size = Math.max(40, Math.round(r * 2));
     const cv = document.createElement('canvas'); cv.width = cv.height = size;
     const g = cv.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
@@ -708,12 +751,13 @@
         out.textContent = (k + 1) + ' / ' + files.length + ' 분석하는 중... ' + f.name;
         try {
           const bmp = await createImageBitmap(f);
-          const ratio = bmp.width / bmp.height;
-          if (Math.abs(ratio - 1168 / 672) > 0.09) bad.push(f.name + ' (화면 비율이 달라서 위치가 어긋날 수 있어요)');
+          if (frameOf(bmp).warn) bad.push(f.name + ' (화면 비율이 달라서 위치가 어긋날 수 있어요)');
           const { text, conf } = await readTitle(bmp);
-          const name = cleanName(text);
+          let name = cleanName(text);
+          const cat = catOfName(name);
+          if (name && await readGender(bmp)) name += ' 성별 선택';
           const blob = await cropItem(bmp, tight);
-          shots.push({ file: f.name, blob, url: URL.createObjectURL(blob), name, cat: catOfName(name), conf, include: true });
+          shots.push({ file: f.name, blob, url: URL.createObjectURL(blob), name, cat, conf, include: true });
           if (bmp.close) bmp.close();
         } catch (e) { bad.push(f.name + ' (' + errText(e) + ')'); }
       }
