@@ -71,6 +71,15 @@
   .modal .btns{display:flex; gap:8px; justify-content:space-between; margin-top:6px; flex-wrap:wrap;}
   .toast{position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:999px; font-size:13px; z-index:50; max-width:90vw;}
   .toast.err{background:var(--err);}
+  .shot-row{display:flex; gap:10px; align-items:center; border:1px solid var(--line); border-radius:12px; padding:8px; margin-top:8px; background:#fff;}
+  .shot-row.off{opacity:.5;}
+  .shot-row img{width:84px; height:84px; object-fit:contain; background:#fff; border:1px solid var(--line); border-radius:10px; flex:none;}
+  .shot-row .f{flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;}
+  .shot-row .f input[type=text]{width:100%;}
+  .shot-row .note{font-size:12px; color:var(--sub);}
+  .shot-row .note.warn{color:var(--err);}
+  .shot-row .chk{flex:none; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:12px; color:var(--sub);}
+  .shot-row .chk input{width:20px; height:20px;}
   .progress{font-size:13px; color:var(--sub); white-space:pre-line; margin-top:10px;}
   code{background:var(--gray); padding:1px 5px; border-radius:5px;}
 </style>
@@ -145,7 +154,23 @@
     <!-- 사진으로 한번에 등록 -->
     <section id="tab-bulk" hidden>
       <div class="card">
-        <h2>사진으로 한번에 등록</h2>
+        <h2>게임 스크린샷으로 자동 등록</h2>
+        <p class="muted">아이템 상자 상세 화면(오른쪽에 큰 원과 이름이 보이는 화면)을 캡처해서 올리면, 이름을 읽고 아이템 부분만 잘라줘요. 읽은 이름은 틀릴 수 있어서 <b>등록 전에 꼭 확인</b>해 주세요. 이름 끝의 “상자”는 자동으로 빼요. 처음 한 번은 글자 인식 도구(약 10MB)를 받느라 조금 걸려요.</p>
+        <div class="grid2">
+          <div class="field"><label>상태 (올린 사진 전체에 적용)</label>
+            <select id="shotStatus"><option>판매중</option><option>판매 미정</option><option>판매완료</option></select>
+          </div>
+          <div class="field"><label>자르기 방식</label>
+            <select id="shotTight"><option value="1">아이템만 딱 맞게 (여백 제거)</option><option value="0">원 전체 (정사각형)</option></select>
+          </div>
+        </div>
+        <div class="field"><label>스크린샷 선택 (여러 장 가능)</label><input type="file" id="shotFiles" accept="image/*" multiple></div>
+        <div class="progress" id="shotProgress"></div>
+        <div id="shotList"></div>
+        <div style="margin-top:12px;"><button class="btn primary" id="shotGo" type="button" hidden>선택한 아이템 등록하기</button></div>
+      </div>
+      <div class="card">
+        <h2>파일 이름으로 등록 (기존 방식)</h2>
         <p class="muted">사진 파일 이름이 그대로 아이템 이름이 돼요. (예: <code>달콤한 장미 비지.png</code> → 아이템 이름 “달콤한 장미 비지”) 올린 뒤 상품 목록에서 가격만 채우면 돼요. 같은 이름이 이미 있으면 건너뛰어요.</p>
         <div class="grid2">
           <div class="field"><label>카테고리 (선택한 사진 전체에 적용)</label><input type="text" id="bulkCat" list="catList" placeholder="예: 모자"></div>
@@ -529,6 +554,223 @@
       + (failed.length ? '\n실패: ' + failed.join(', ') : '')
       + (ok ? '\n→ “상품 목록”에서 가격을 채워주세요.' : '');
     $('#bulkFiles').value = ''; btn.disabled = false;
+  });
+
+  // ---------- 게임 스크린샷 자동 등록 ----------
+  // 1168x672 스크린샷 기준 위치(비율). 오른쪽 위 제목 글자 칸 + 아이템이 나오는 큰 원
+  const SHOT = {
+    title: { x: 792 / 1168, y: 64 / 672, w: 262 / 1168, h: 32 / 672 },
+    cx: 916 / 1168, cy: 236 / 672, r: 125 / 672
+  };
+  const CAT_BY_KW = {
+    '코스튬': '코스튬', '머리카락': '머리 (헤어)', '모자': '모자', '비지': '비지 (배경)', '핸드헬드': '핸드헬드',
+    '눈': '눈', '입 장식': '입', '날개': '등 장식', '데코': '데코', '페이스웨어': '얼굴장식', '꼬리': '꼬리',
+    '스카프': '장식 고리', '망토': '망토'
+  };
+  function lev(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  // 글자 인식 결과 정리: 앞쪽 잡글자·"상자" 제거, 끝 단어를 가까운 종류 이름으로 맞추기
+  function cleanName(raw) {
+    let s = String(raw || '').replace(/[|『』「」\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/^[^가-힣A-Za-z0-9(]+/, '').replace(/\s*상[자지]\s*$/, '').trim();
+    const toks = s.split(' ');
+    const kws = Object.keys(CAT_BY_KW);
+    const tryTail = (n) => {
+      if (toks.length < n) return false;
+      const tail = toks.slice(-n).join(' ');
+      const hit = kws.find((k) => (k.includes(' ') ? n === 2 : n === 1) && (k === tail || (k.length >= 3 && lev(k, tail) <= 1)));
+      if (hit) { toks.splice(-n, n, hit); return true; }
+      return false;
+    };
+    // 뒤에 F/M이 붙은 경우도 있어서 한 칸 앞 단어도 확인
+    const g = /^[FM]$/.test(toks[toks.length - 1]) ? toks.pop() : '';
+    if (!tryTail(2)) tryTail(1);
+    if (g) toks.push(g);
+    return toks.join(' ').trim();
+  }
+  function catOfName(name) {
+    const t = name.replace(/\s+[FM]$/, '').replace(/\s*\(\d\)$/, '').replace(/\d+$/, '');
+    for (const k of Object.keys(CAT_BY_KW).sort((a, b) => b.length - a.length)) if (t.endsWith(k)) return CAT_BY_KW[k];
+    return '';
+  }
+
+  let ocrWorker = null;
+  function loadScript(src) {
+    return new Promise((ok, ng) => {
+      const el = document.createElement('script'); el.src = src; el.onload = ok;
+      el.onerror = () => ng(new Error('글자 인식 도구를 불러오지 못했어요. 인터넷 연결을 확인해주세요'));
+      document.head.appendChild(el);
+    });
+  }
+  async function getOcr() {
+    if (ocrWorker) return ocrWorker;
+    if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    ocrWorker = await Tesseract.createWorker('kor', 1, { langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/kor/4.0.0_best_int' });
+    return ocrWorker;
+  }
+  const toBlob = (cv, type) => new Promise((r) => cv.toBlob(r, type || 'image/png'));
+
+  async function readTitle(bmp) {
+    const W = bmp.width, H = bmp.height, t = SHOT.title, sc = 3;
+    const sw = Math.round(t.w * W), sh = Math.round(t.h * H);
+    const cv = document.createElement('canvas'); cv.width = sw * sc; cv.height = sh * sc;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = true;
+    g.drawImage(bmp, t.x * W, t.y * H, sw, sh, 0, 0, cv.width, cv.height);
+    const d = g.getImageData(0, 0, cv.width, cv.height), px = d.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const v = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) > 200 ? 0 : 255; // 밝은 글자 → 검정, 배경 → 흰색
+      px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+    const w = await getOcr();
+    const r = await w.recognize(await toBlob(cv));
+    return { text: r.data.text, conf: Math.round(r.data.confidence || 0) };
+  }
+
+  async function cropItem(bmp, tight) {
+    const W = bmp.width, H = bmp.height;
+    const r = SHOT.r * H, cx = SHOT.cx * W, cy = SHOT.cy * H, size = Math.max(40, Math.round(r * 2));
+    const cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+    g.save(); g.beginPath(); g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); g.clip();
+    g.drawImage(bmp, cx - r, cy - r, size, size, 0, 0, size, size);
+    g.restore();
+    let out = cv;
+    if (tight) {
+      const px = g.getImageData(0, 0, size, size).data;
+      let x0 = size, y0 = size, x1 = -1, y1 = -1;
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        if (px[i] < 238 || px[i + 1] < 238 || px[i + 2] < 238) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (x1 >= 0) {
+        const pad = Math.round(size * 0.04);
+        x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(size - 1, x1 + pad); y1 = Math.min(size - 1, y1 + pad);
+        const side = Math.max(x1 - x0 + 1, y1 - y0 + 1); // 정사각형 유지
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        const sx = Math.max(0, Math.min(size - side, Math.round(mx - side / 2))), sy = Math.max(0, Math.min(size - side, Math.round(my - side / 2)));
+        out = document.createElement('canvas'); out.width = out.height = side;
+        const og = out.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, side, side);
+        og.drawImage(cv, sx, sy, side, side, 0, 0, side, side);
+      }
+    }
+    // 작은 그림은 2배로 키워서(도트가 번지지 않게) 올려요
+    if (out.width < 400) {
+      const big = document.createElement('canvas'); big.width = big.height = out.width * 2;
+      const bg = big.getContext('2d'); bg.imageSmoothingEnabled = false; bg.drawImage(out, 0, 0, big.width, big.height);
+      out = big;
+    }
+    return toBlob(out, 'image/png');
+  }
+
+  let shots = [];
+  function shotDupState(k) {
+    const sh = shots[k], nm = sh.name.trim();
+    if (!nm) return '이름을 입력해주세요';
+    if (items.some((i) => i.name === nm)) return '이미 있는 이름이에요 (건너뛰어요)';
+    if (shots.some((o, j) => j < k && o.include && o.name.trim() === nm)) return '위에 같은 이름이 있어요 (건너뛰어요)';
+    return '';
+  }
+  function renderShots() {
+    $('#shotList').innerHTML = shots.map((sh, k) => {
+      const warn = shotDupState(k);
+      return '<div class="shot-row' + (sh.include ? '' : ' off') + '" data-k="' + k + '">'
+        + '<img src="' + sh.url + '" alt="">'
+        + '<div class="f"><input type="text" class="sn" value="' + esc(sh.name) + '" placeholder="아이템 이름">'
+        + '<input type="text" class="sc" list="catList" value="' + esc(sh.cat) + '" placeholder="카테고리">'
+        + '<div class="note' + (warn ? ' warn' : '') + '">' + (warn || ('인식 신뢰도 ' + sh.conf + '%' + (sh.conf < 75 ? ' · 이름을 꼭 확인해주세요' : ''))) + ' · ' + esc(sh.file) + '</div></div>'
+        + '<label class="chk"><input type="checkbox" class="si"' + (sh.include ? ' checked' : '') + '>등록</label></div>';
+    }).join('');
+    const n = shots.filter((sh, k) => sh.include && !shotDupState(k)).length;
+    $('#shotGo').hidden = !shots.length; $('#shotGo').textContent = '선택한 ' + n + '개 등록하기';
+  }
+  function clearShots() { shots.forEach((sh) => URL.revokeObjectURL(sh.url)); shots = []; renderShots(); }
+
+  $('#shotFiles').addEventListener('change', async () => {
+    const files = [...$('#shotFiles').files];
+    const out = $('#shotProgress');
+    clearShots();
+    if (!files.length) { out.textContent = ''; return; }
+    const tight = $('#shotTight').value === '1';
+    const bad = [];
+    try {
+      out.textContent = '글자 인식 도구를 준비하는 중... (처음엔 조금 걸려요)';
+      await getOcr();
+      for (let k = 0; k < files.length; k++) {
+        const f = files[k];
+        out.textContent = (k + 1) + ' / ' + files.length + ' 분석하는 중... ' + f.name;
+        try {
+          const bmp = await createImageBitmap(f);
+          const ratio = bmp.width / bmp.height;
+          if (Math.abs(ratio - 1168 / 672) > 0.09) bad.push(f.name + ' (화면 비율이 달라서 위치가 어긋날 수 있어요)');
+          const { text, conf } = await readTitle(bmp);
+          const name = cleanName(text);
+          const blob = await cropItem(bmp, tight);
+          shots.push({ file: f.name, blob, url: URL.createObjectURL(blob), name, cat: catOfName(name), conf, include: true });
+          if (bmp.close) bmp.close();
+        } catch (e) { bad.push(f.name + ' (' + errText(e) + ')'); }
+      }
+      renderShots();
+      out.textContent = shots.length + '개를 분석했어요. 이름과 카테고리를 확인한 뒤 등록해주세요.'
+        + (bad.length ? '\n확인 필요: ' + bad.join(', ') : '');
+    } catch (e) { out.textContent = '실패: ' + errText(e); }
+  });
+  $('#shotTight').addEventListener('change', () => { if ($('#shotFiles').files.length) $('#shotFiles').dispatchEvent(new Event('change')); });
+  $('#shotList').addEventListener('input', (e) => {
+    const row = e.target.closest('.shot-row'); if (!row) return;
+    const sh = shots[+row.dataset.k];
+    if (e.target.classList.contains('sn')) { sh.name = e.target.value; if (!sh.catEdited) sh.cat = catOfName(sh.name.trim()) || sh.cat; }
+    if (e.target.classList.contains('sc')) { sh.cat = e.target.value; sh.catEdited = true; }
+    // 입력 중 포커스가 끊기지 않게 안내 문구와 버튼만 갱신
+    const warn = shotDupState(+row.dataset.k);
+    const note = row.querySelector('.note');
+    note.className = 'note' + (warn ? ' warn' : '');
+    note.textContent = warn || ('인식 신뢰도 ' + sh.conf + '%') + ' · ' + sh.file;
+    if (e.target.classList.contains('sn')) row.querySelector('.sc').value = sh.cat;
+    const n = shots.filter((o, j) => o.include && !shotDupState(j)).length;
+    $('#shotGo').textContent = '선택한 ' + n + '개 등록하기';
+  });
+  $('#shotList').addEventListener('change', (e) => {
+    if (!e.target.classList.contains('si')) return;
+    const row = e.target.closest('.shot-row');
+    shots[+row.dataset.k].include = e.target.checked;
+    renderShots();
+  });
+  $('#shotGo').addEventListener('click', async () => {
+    const out = $('#shotProgress'), btn = $('#shotGo');
+    const todo = shots.map((sh, k) => ({ sh, k })).filter(({ sh, k }) => sh.include && !shotDupState(k));
+    if (!todo.length) { out.textContent = '등록할 항목이 없어요 (이름이 비었거나 이미 있는 이름이에요)'; return; }
+    btn.disabled = true;
+    const main = $('#shotStatus').value, base = minSort(), n = todo.length;
+    let ok = 0; const failed = [];
+    for (let j = 0; j < n; j++) {
+      const { sh } = todo[j], name = sh.name.trim();
+      out.textContent = (j + 1) + ' / ' + n + ' 올리는 중... ' + name;
+      try {
+        const url = await uploadImage(new File([sh.blob], 'item.png', { type: 'image/png' }));
+        const { data, error } = await sb.from('items').insert({
+          name, category: sh.cat.trim(), price: '', statuses: buildStatuses(main, false), images: [url], sort_order: base - 10 * (n - j)
+        }).select();
+        if (error) throw error;
+        items.push(data[0]); ok++; sh.done = true;
+      } catch (e) { failed.push(name + ' (' + errText(e) + ')'); }
+    }
+    items.sort((a, b) => a.sort_order - b.sort_order);
+    refreshCats(); render();
+    shots = shots.filter((sh) => !sh.done);
+    renderShots();
+    out.textContent = '완료: ' + ok + '개 등록'
+      + (failed.length ? '\n실패: ' + failed.join(', ') + '\n(실패한 항목은 목록에 남겨뒀어요)' : '')
+      + (ok ? '\n→ “상품 목록”에서 가격을 채워주세요.' : '');
+    if (!shots.length) $('#shotFiles').value = '';
+    btn.disabled = false;
   });
 
   // ---------- 가져오기 · 백업 ----------
