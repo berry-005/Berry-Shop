@@ -362,6 +362,8 @@
   </div>
 </div>
 
+<script src="supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
   const KAKAO_URL = "https://open.kakao.com/o/sqk5d46g";
 
@@ -489,8 +491,43 @@
   try { savedCols = Number(localStorage.getItem(COLS_KEY)) === 3 ? 3 : 2; } catch (e) {}
   setCols(savedCols);
 
-  fetch(DATA_URL)
-    .then(r => r.json())
+  // 상품 불러오기: ① Supabase(관리자 페이지에서 관리) → 실패하면 ② items.json
+  async function loadFromSupabase() {
+    const cfg = window.BERRY_SUPABASE;
+    if (!cfg || !cfg.url || !cfg.anonKey || /여기에/.test(cfg.url + cfg.anonKey)) return null; // 아직 설정 안 함
+    if (!window.supabase || !window.supabase.createClient) return null;                     // 라이브러리 로드 실패
+    const client = window.supabase.createClient(cfg.url, cfg.anonKey);
+    const rows = [];
+    const PAGE = 1000; // Supabase는 한 번에 1000개까지만 줘서 나눠서 받아요
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await client.from('items').select('*')
+        .order('sort_order', { ascending: true }).order('created_at', { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < PAGE) break;
+    }
+    return rows.map(r => ({
+      name: r.name,
+      category: r.category || '',
+      price: r.price || '',
+      statuses: Array.isArray(r.statuses) ? r.statuses : [],
+      images: Array.isArray(r.images) ? r.images : []
+    }));
+  }
+
+  async function loadItems() {
+    try {
+      const rows = await loadFromSupabase();
+      if (rows) return rows;
+    } catch (e) {
+      console.warn('Supabase에서 불러오지 못해 items.json으로 대체해요', e);
+    }
+    const r = await fetch(DATA_URL);
+    return r.json();
+  }
+
+  loadItems()
     .then(data => {
       items = data;
       const cats = [...new Set(items.map(i => i.category))].sort();
@@ -501,7 +538,7 @@
     })
     .catch(() => {
       grid.innerHTML = '';
-      emptyMsg.textContent = 'items.json을 불러오지 못했어요. 같은 폴더에 items.json이 있는지 확인해주세요.';
+      emptyMsg.textContent = '상품을 불러오지 못했어요. 잠시 후 다시 시도해주세요.';
       emptyMsg.style.display = 'block';
     });
 
