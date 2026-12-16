@@ -616,7 +616,11 @@
     }
   }
   // 글자 인식 결과 정리: 앞쪽 잡글자·"상자" 제거, 끝 단어를 가까운 종류 이름으로 맞추기
-  function cleanName(raw) {
+  function cleanNameX(raw) {
+    let junk = false;
+    // 끝의 F/M이 이상한 기호(『 등)로 읽힌 경우: 기호는 지우고 표시만 해둬요
+    const pre = String(raw || '').replace(/\s*상[자지]\s*$/, '').trim();
+    if (/[가-힣]\s*[『「\[\]|7ㄷ]$/.test(pre)) junk = true;
     let s = String(raw || '').replace(/[|『』「」\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
     s = s.replace(/^[^가-힣A-Za-z0-9(]+/, '').replace(/\s*상[자지]\s*$/, '').trim();
     const toks = s.split(' ');
@@ -633,7 +637,13 @@
     if (!tryTail(2)) tryTail(1);
     if (g) toks.push(g);
     snapWords(toks);
-    return toks.join(' ').trim();
+    return { name: toks.join(' ').trim(), junk };
+  }
+  function cleanName(raw) { return cleanNameX(raw).name; }
+  // 이미 아는 단어(등록된 상품 이름·종류 이름)가 많을수록 점수가 높아요
+  function nameScore(name) {
+    const dict = knownWords(), kws = Object.keys(CAT_BY_KW);
+    return name.split(' ').filter((w) => dict.has(w) || kws.includes(w)).length;
   }
   function catOfName(name) {
     const t = name.replace(/\s*\(?성별 선택\)?$/, '').replace(/\s+[FM]$/, '').replace(/\s*\(\d\)$/, '').replace(/\d+$/, '');
@@ -657,6 +667,7 @@
   }
   const toBlob = (cv, type) => new Promise((r) => cv.toBlob(r, type || 'image/png'));
 
+  // 제목 글자(흰색+갈색 테두리)를 여러 밝기 기준으로 읽어서 후보 목록을 돌려줘요
   async function readTitle(bmp) {
     const F = frameOf(bmp), t = F.p.title;
     const sw = Math.round(t.w * F.w), sh = Math.round(t.h * F.h);
@@ -668,27 +679,24 @@
     const src = g.getImageData(0, 0, cv.width, cv.height);
     const w = await getOcr();
     await w.setParameters({ tessedit_pageseg_mode: '7' }); // 한 줄짜리 글자
-    let best = { text: '', conf: -1 };
-    // 신뢰도가 낮으면 밝기 기준을 바꿔서 다시 읽고, 가장 잘 읽힌 결과를 써요
-    for (const th of [F.p.thr, F.p.thr - 20, F.p.thr + 12]) {
+    const out = [];
+    // 배경이 보라/노랑/파랑으로 달라서, 가장 어두운 색 성분이 아주 밝은 픽셀(=흰 글자)만 남겨요
+    for (const th of [225, 205, 215, 235]) {
       const d = new ImageData(new Uint8ClampedArray(src.data), src.width, src.height), px = d.data;
       for (let i = 0; i < px.length; i += 4) {
-        const v = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) > th ? 0 : 255; // 밝은 글자 → 검정, 배경 → 흰색
+        const v = Math.min(px[i], px[i + 1], px[i + 2]) > th ? 0 : 255;
         px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
       }
       g.putImageData(d, 0, 0);
       const r = await w.recognize(await toBlob(cv));
-      // 잡글자가 따로 한 줄로 읽힐 때가 있어서, 가장 긴 줄만 이름으로 써요
       const lines = r.data.text.split('\n').map((x) => x.trim()).filter(Boolean).sort((x, y) => y.length - x.length);
-      const conf = Math.round(r.data.confidence || 0);
-      if (lines[0] && conf > best.conf) best = { text: lines[0], conf };
-      if (best.conf >= 85) break;
+      if (lines[0]) out.push({ text: lines[0], conf: Math.round(r.data.confidence || 0) });
     }
-    return best;
+    return out;
   }
 
-  // 아래쪽 설명 글자("…성별은 자유 선택")를 읽어서 성별을 고르는 상품인지 확인
-  async function readGender(bmp) {
+  // 아래쪽 설명 글자("열면 ○○ 획득, 성별은 자유 선택")를 읽어서 이름 후보와 성별 선택 여부를 알아내요
+  async function readDesc(bmp) {
     const F = frameOf(bmp), t = F.p.desc, sc = 3;
     const sx = F.x + t.x * F.w, sy = F.y + t.y * F.h, sw = Math.round(t.w * F.w), sh = Math.round(t.h * F.h);
     const cv = document.createElement('canvas'); cv.width = sw * sc; cv.height = sh * sc;
@@ -704,7 +712,9 @@
     const w = await getOcr();
     await w.setParameters({ tessedit_pageseg_mode: '6' });
     const r = await w.recognize(await toBlob(cv));
-    return /성별|자유\s*선택/.test(r.data.text.replace(/\s+/g, ' '));
+    const txt = r.data.text.replace(/\s+/g, ' ').trim();
+    const m = txt.match(/열면\s*(.+?)(?:\s*획득|$)/);
+    return { gender: /성\s*별|자유\s*선택/.test(txt), nameText: m ? m[1] : '', conf: Math.round(r.data.confidence || 0) };
   }
 
   async function cropItem(bmp, tight) {
@@ -759,7 +769,7 @@
         + '<img src="' + sh.url + '" alt="">'
         + '<div class="f"><input type="text" class="sn" value="' + esc(sh.name) + '" placeholder="아이템 이름">'
         + '<input type="text" class="sc" list="catList" value="' + esc(sh.cat) + '" placeholder="카테고리">'
-        + '<div class="note' + (warn ? ' warn' : '') + '">' + (warn || ('인식 신뢰도 ' + sh.conf + '%' + (sh.conf < 75 ? ' · 이름을 꼭 확인해주세요' : ''))) + ' · ' + esc(sh.file) + '</div></div>'
+        + '<div class="note' + (warn ? ' warn' : '') + '">' + (warn || ('인식 신뢰도 ' + sh.conf + '%' + (sh.needFM ? ' · ⚠ 이름 끝에 F나 M이 붙는 것 같아요. 확인해주세요' : sh.conf < 75 ? ' · 이름을 꼭 확인해주세요' : ''))) + ' · ' + esc(sh.file) + '</div></div>'
         + '<label class="chk"><input type="checkbox" class="si"' + (sh.include ? ' checked' : '') + '>등록</label></div>';
     }).join('');
     const n = shots.filter((sh, k) => sh.include && !shotDupState(k)).length;
@@ -783,12 +793,25 @@
         try {
           const bmp = await createImageBitmap(f);
           if (frameOf(bmp).warn) bad.push(f.name + ' (화면 비율이 달라서 위치가 어긋날 수 있어요)');
-          const { text, conf } = await readTitle(bmp);
-          let name = cleanName(text);
+          const cands = (await readTitle(bmp)).map((c) => ({ ...c, from: 'title' }));
+          const desc = await readDesc(bmp);
+          if (desc.nameText) cands.push({ text: desc.nameText, conf: desc.conf, from: 'desc' });
+          let pick = null;
+          cands.forEach((c) => { const x = cleanNameX(c.text); c.name = x.name; c.junk = x.junk; });
+          cands.forEach((c) => {
+            // 아는 단어가 많을수록, 다른 읽기 결과와 같을수록(여러 번 같게 읽힘) 점수가 높아요
+            const same = cands.filter((o) => o !== c && o.name === c.name);
+            c.score = nameScore(c.name) * 10 + same.length * 6 + c.conf / 10 + (c.from === 'desc' ? 3 : 0); // 설명 글자가 더 크고 선명해서 조금 더 믿어요
+            if (same.some((o) => o.junk)) c.junk = true;
+            if (!pick || c.score > pick.score) pick = c;
+          });
+          pick = pick || { name: '', conf: 0, junk: false };
+          let name = pick.name, conf = pick.conf;
           const cat = catOfName(name);
-          if (name && await readGender(bmp)) name += ' (성별 선택)';
+          if (name && desc.gender) name += ' (성별 선택)';
+          const needFM = !!(pick.junk && !desc.gender);
           const blob = await cropItem(bmp, tight);
-          shots.push({ file: f.name, blob, url: URL.createObjectURL(blob), name, cat, conf, include: true });
+          shots.push({ file: f.name, blob, url: URL.createObjectURL(blob), name, cat, conf, include: true, needFM });
           if (bmp.close) bmp.close();
         } catch (e) { bad.push(f.name + ' (' + errText(e) + ')'); }
       }
