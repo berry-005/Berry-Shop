@@ -155,7 +155,7 @@
     <section id="tab-bulk" hidden>
       <div class="card">
         <h2>게임 스크린샷으로 자동 등록</h2>
-        <p class="muted">아이템 상자 상세 화면(오른쪽에 큰 원과 이름이 보이는 화면)을 캡처해서 올리면, 이름을 읽고 아이템 부분만 잘라줘요. 읽은 이름은 틀릴 수 있어서 <b>등록 전에 꼭 확인</b>해 주세요. 이름 끝의 “상자”는 자동으로 빼고, 설명에 “성별은 자유 선택”이 있으면 이름 뒤에 “성별 선택”을 붙여요. 처음 한 번은 글자 인식 도구(약 10MB)를 받느라 조금 걸려요.</p>
+        <p class="muted">아이템 상자 상세 화면(오른쪽에 큰 원과 이름이 보이는 화면)을 캡처해서 올리면, 이름을 읽고 아이템 부분만 잘라줘요. 읽은 이름은 틀릴 수 있어서 <b>등록 전에 꼭 확인</b>해 주세요. 이름 끝의 “상자”는 자동으로 빼고, 설명에 “성별은 자유 선택”이 있으면 이름 뒤에 “(성별 선택)”을 붙여요. 처음 한 번은 글자 인식 도구(약 10MB)를 받느라 조금 걸려요.</p>
         <div class="grid2">
           <div class="field"><label>상태 (올린 사진 전체에 적용)</label>
             <select id="shotStatus"><option>판매중</option><option>판매 미정</option><option>판매완료</option></select>
@@ -560,11 +560,11 @@
   // 화면 종류별 위치(게임 화면 크기 대비 비율). 오른쪽 위 제목 칸 / 아래 설명 칸 / 아이템이 나오는 큰 원
   const PROFILES = {
     pc: { ratio: 1168 / 672, thr: 200, // BlueStacks(PC)
-      title: { x: 792 / 1168, y: 64 / 672, w: 262 / 1168, h: 32 / 672 },
+      title: { x: 782 / 1168, y: 64 / 672, w: 282 / 1168, h: 32 / 672 },
       desc: { x: 775 / 1168, y: 404 / 672, w: 290 / 1168, h: 76 / 672 },
       cx: 916 / 1168, cy: 236 / 672, r: 125 / 672 },
     phone: { ratio: 2316 / 1170, thr: 232, // 폰 (좌우 검은 띠 제외한 게임 화면)
-      title: { x: 1612 / 2316, y: 52 / 1170, w: 390 / 2316, h: 60 / 1170 },
+      title: { x: 1590 / 2316, y: 52 / 1170, w: 450 / 2316, h: 60 / 1170 },
       desc: { x: 1532 / 2316, y: 690 / 1170, w: 530 / 2316, h: 130 / 1170 },
       cx: 1792 / 2316, cy: 378 / 1170, r: 232 / 1170 }
   };
@@ -596,6 +596,25 @@
       d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     return d[a.length][b.length];
   }
+  // 이미 등록된 상품 이름에 나온 단어와 한 글자만 다르면 그 단어로 고쳐요 (예: 코스틈 → 코스튬)
+  let wordCache = { n: -1, set: new Set() };
+  function knownWords() {
+    if (wordCache.n !== items.length) {
+      const set = new Set();
+      items.forEach((i) => String(i.name).replace(/[()]/g, ' ').split(/\s+/).forEach((w) => { if (w.length >= 2 && !/^[FM]$/.test(w)) set.add(w); }));
+      wordCache = { n: items.length, set };
+    }
+    return wordCache.set;
+  }
+  function snapWords(toks) {
+    const dict = knownWords();
+    for (let k = 0; k < toks.length; k++) {
+      const w = toks[k];
+      if (w.length < 3 || dict.has(w) || !/^[가-힣]+$/.test(w)) continue;
+      const near = [...dict].filter((d) => /^[가-힣]+$/.test(d) && Math.abs(d.length - w.length) <= 0 && lev(d, w) === 1);
+      if (near.length === 1) toks[k] = near[0];
+    }
+  }
   // 글자 인식 결과 정리: 앞쪽 잡글자·"상자" 제거, 끝 단어를 가까운 종류 이름으로 맞추기
   function cleanName(raw) {
     let s = String(raw || '').replace(/[|『』「」\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -613,10 +632,11 @@
     const g = /^[FM]$/.test(toks[toks.length - 1]) ? toks.pop() : '';
     if (!tryTail(2)) tryTail(1);
     if (g) toks.push(g);
+    snapWords(toks);
     return toks.join(' ').trim();
   }
   function catOfName(name) {
-    const t = name.replace(/\s*성별 선택$/, '').replace(/\s+[FM]$/, '').replace(/\s*\(\d\)$/, '').replace(/\d+$/, '');
+    const t = name.replace(/\s*\(?성별 선택\)?$/, '').replace(/\s+[FM]$/, '').replace(/\s*\(\d\)$/, '').replace(/\d+$/, '');
     for (const k of Object.keys(CAT_BY_KW).sort((a, b) => b.length - a.length)) if (t.endsWith(k)) return CAT_BY_KW[k];
     return '';
   }
@@ -638,23 +658,33 @@
   const toBlob = (cv, type) => new Promise((r) => cv.toBlob(r, type || 'image/png'));
 
   async function readTitle(bmp) {
-    const F = frameOf(bmp), t = F.p.title, sc = 3;
+    const F = frameOf(bmp), t = F.p.title;
     const sw = Math.round(t.w * F.w), sh = Math.round(t.h * F.h);
-    const cv = document.createElement('canvas'); cv.width = sw * sc; cv.height = sh * sc;
+    const sc = Math.max(1.5, Math.min(4, 110 / sh)); // 글자 높이가 비슷해지게 키워요
+    const cv = document.createElement('canvas'); cv.width = Math.round(sw * sc); cv.height = Math.round(sh * sc);
     const g = cv.getContext('2d', { willReadFrequently: true });
     g.imageSmoothingEnabled = true;
     g.drawImage(bmp, F.x + t.x * F.w, F.y + t.y * F.h, sw, sh, 0, 0, cv.width, cv.height);
-    const d = g.getImageData(0, 0, cv.width, cv.height), px = d.data;
-    for (let i = 0; i < px.length; i += 4) {
-      const v = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) > F.p.thr ? 0 : 255; // 밝은 글자 → 검정, 배경 → 흰색
-      px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
-    }
-    g.putImageData(d, 0, 0);
+    const src = g.getImageData(0, 0, cv.width, cv.height);
     const w = await getOcr();
-    const r = await w.recognize(await toBlob(cv));
-    // 잡글자가 따로 한 줄로 읽힐 때가 있어서, 가장 긴 줄만 이름으로 써요
-    const lines = r.data.text.split('\n').map((x) => x.trim()).filter(Boolean).sort((x, y) => y.length - x.length);
-    return { text: lines[0] || '', conf: Math.round(r.data.confidence || 0) };
+    await w.setParameters({ tessedit_pageseg_mode: '7' }); // 한 줄짜리 글자
+    let best = { text: '', conf: -1 };
+    // 신뢰도가 낮으면 밝기 기준을 바꿔서 다시 읽고, 가장 잘 읽힌 결과를 써요
+    for (const th of [F.p.thr, F.p.thr - 20, F.p.thr + 12]) {
+      const d = new ImageData(new Uint8ClampedArray(src.data), src.width, src.height), px = d.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const v = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) > th ? 0 : 255; // 밝은 글자 → 검정, 배경 → 흰색
+        px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+      }
+      g.putImageData(d, 0, 0);
+      const r = await w.recognize(await toBlob(cv));
+      // 잡글자가 따로 한 줄로 읽힐 때가 있어서, 가장 긴 줄만 이름으로 써요
+      const lines = r.data.text.split('\n').map((x) => x.trim()).filter(Boolean).sort((x, y) => y.length - x.length);
+      const conf = Math.round(r.data.confidence || 0);
+      if (lines[0] && conf > best.conf) best = { text: lines[0], conf };
+      if (best.conf >= 85) break;
+    }
+    return best;
   }
 
   // 아래쪽 설명 글자("…성별은 자유 선택")를 읽어서 성별을 고르는 상품인지 확인
@@ -672,6 +702,7 @@
     }
     g.putImageData(d, 0, 0);
     const w = await getOcr();
+    await w.setParameters({ tessedit_pageseg_mode: '6' });
     const r = await w.recognize(await toBlob(cv));
     return /성별|자유\s*선택/.test(r.data.text.replace(/\s+/g, ' '));
   }
@@ -755,7 +786,7 @@
           const { text, conf } = await readTitle(bmp);
           let name = cleanName(text);
           const cat = catOfName(name);
-          if (name && await readGender(bmp)) name += ' 성별 선택';
+          if (name && await readGender(bmp)) name += ' (성별 선택)';
           const blob = await cropItem(bmp, tight);
           shots.push({ file: f.name, blob, url: URL.createObjectURL(blob), name, cat, conf, include: true });
           if (bmp.close) bmp.close();
